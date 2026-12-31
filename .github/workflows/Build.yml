@@ -1,0 +1,66 @@
+name: Build apps
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: |
+          mkdir www && cp index.html www/
+          npm init -y
+          npm i @capacitor/core@6.2.0 @capacitor/android@6.2.0
+          npm i -D @capacitor/cli@6.2.0
+          npx cap init CyberStudy com.cyberstudy.app --web-dir www
+          npx cap add android
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for f in $R/mipmap-*/ic_launcher*.png; do convert icon.png -resize $(identify -format '%wx%h' $f) $f; done
+          cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CyberStudy-Android
+          path: android/app/build/outputs/apk/debug/*.apk
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, args: --win nsis --x64, name: Windows}
+          - {os: macos-latest, args: --mac dmg --x64, name: Mac}
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - shell: bash
+        run: |
+          cat > main.js <<'JS'
+          const {app,BrowserWindow,shell}=require('electron');
+          app.whenReady().then(()=>{
+            const w=new BrowserWindow({width:1100,height:800,autoHideMenuBar:true});
+            w.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return {action:'deny'}});
+            w.loadFile('index.html');
+          });
+          app.on('window-all-closed',()=>app.quit());
+          JS
+          cat > package.json <<'JSON'
+          {"name":"cyberstudy","version":"1.0.0","main":"main.js","description":"CyberStudy","author":"CyberStudy",
+           "build":{"appId":"com.cyberstudy.app","productName":"CyberStudy","files":["index.html","main.js"],"icon":"icon.png"}}
+          JSON
+          npm i -D electron@31.7.0 electron-builder@25.1.8
+          npx electron-builder ${{ matrix.args }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CyberStudy-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
