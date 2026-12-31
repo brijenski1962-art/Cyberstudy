@@ -6,6 +6,8 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,6 +30,12 @@ jobs:
         with:
           name: CyberStudy-Android
           path: android/app/build/outputs/apk/debug/*.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk CyberStudy.apk
+          gh release create "apk-${{ github.run_number }}" CyberStudy.apk --title "CyberStudy ${{ github.run_number }}" --notes "Android APK"
   desktop:
     strategy:
       fail-fast: false
@@ -65,3 +73,4 @@ jobs:
           path: |
             dist/*.exe
             dist/*.dmg
+
